@@ -1,13 +1,11 @@
 package com.serwylo.babydots
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.LinearInterpolator
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -60,15 +58,13 @@ class AnimatedDots @JvmOverloads constructor(
 
     var speed: Speed = Speed.Normal
         set(value) {
-            val current = animator.animatedValue as Float
-
-            animator.duration = when(value) {
-                Speed.Slow -> (DURATION * 3).toLong()
-                Speed.Normal -> DURATION.toLong()
-                Speed.Fast -> (DURATION * 0.4).toLong()
+            // Progress is stored as a fraction of the loop, so changing the duration keeps each
+            // dot where it currently is on its path.
+            durationMs = when(value) {
+                Speed.Slow -> DURATION * 3f
+                Speed.Normal -> DURATION.toFloat()
+                Speed.Fast -> DURATION * 0.4f
             }
-
-            animator.setCurrentFraction(current)
 
             field = value
         }
@@ -91,7 +87,15 @@ class AnimatedDots @JvmOverloads constructor(
     private val dots = mutableListOf<Dot>()
     private val touchLocations = mutableMapOf<Int, Point>()
     private val dotRadius = DOT_RADIUS
-    private val animator = ValueAnimator.ofFloat(0f, 1f)
+
+    /**
+     * Position of every dot along its path, from 0 to 1. Advanced in [onDraw] from the wall-clock
+     * time rather than with a ValueAnimator: ValueAnimator honours the system "animator duration
+     * scale", which is 0 when "Remove animations" (accessibility), battery saver or the developer
+     * option is enabled. In that case the animator jumps straight to its end and the dots never move.
+     */
+    private var progress = 0f
+    private var durationMs = 12000f
 
     companion object {
         const val DOT_RADIUS = 120f
@@ -100,6 +104,12 @@ class AnimatedDots @JvmOverloads constructor(
 
         const val PATH_MIN_POINTS = 4
         const val PATH_MAX_POINTS = 12
+
+        /**
+         * Cap the time step between two frames, so that coming back to the app after it was in
+         * the background doesn't make the dots jump.
+         */
+        const val MAX_FRAME_MS = 100L
     }
 
     // These items are used regularly in the onDraw method, so to prevent too many object
@@ -150,14 +160,6 @@ class AnimatedDots @JvmOverloads constructor(
 
         linePaint.style = Paint.Style.STROKE
         linePaint.color = Color.BLACK
-
-        animator.repeatCount = ValueAnimator.INFINITE
-        animator.repeatMode = ValueAnimator.RESTART
-        animator.duration = 12000
-        animator.interpolator = LinearInterpolator()
-        animator.addUpdateListener { invalidate() }
-        animator.start()
-
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -223,9 +225,12 @@ class AnimatedDots @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
-        val deltaMs = System.currentTimeMillis() - lastTimeStep
+        val now = System.currentTimeMillis()
+        val deltaMs = (now - lastTimeStep).coerceIn(0L, MAX_FRAME_MS)
         val delta = deltaMs / 1000f
-        lastTimeStep += deltaMs
+        lastTimeStep = now
+
+        progress = (progress + deltaMs / durationMs) % 1f
 
         canvas.drawColor(context.resources.getColor(backgroundPaints[colourScheme] ?: android.R.color.white))
 
@@ -240,7 +245,7 @@ class AnimatedDots @JvmOverloads constructor(
                 canvas.drawPath(dot.path, linePaint)
             }
 
-            dot.pathMeasure.getPosTan(dot.pathMeasure.length * animator.animatedValue as Float, point, null)
+            dot.pathMeasure.getPosTan(dot.pathMeasure.length * progress, point, null)
 
             if (!colours.hasNext()) {
                 colours = colourScheme.iterator()
@@ -272,6 +277,9 @@ class AnimatedDots @JvmOverloads constructor(
                 drawShape(canvas, x, y, newSize, dot.shape, dotFillPaint)
             }
         }
+
+        // Keep animating: schedule the next frame in sync with the display refresh.
+        postInvalidateOnAnimation()
     }
 
     private fun drawShape(canvas: Canvas, x: Float, y: Float, size: Float, dotShape: Shape, paint: Paint) {
