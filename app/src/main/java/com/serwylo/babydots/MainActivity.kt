@@ -63,6 +63,17 @@ class MainActivity : AppCompatActivity() {
 
         speedDial = findViewById(R.id.speed_dial)
 
+        SystemBarInsets.applyToFullScreen(
+            this,
+            toolbar,
+            listOf<View>(
+                speedDial,
+                findViewById(R.id.timer_wrapper),
+                findViewById(R.id.sleep_time_wrapper),
+                findViewById(R.id.unlock_wrapper),
+            ),
+        )
+
         dots = findViewById(R.id.dots)
         dots.colourScheme = Preferences.getColourScheme(this)
         dots.speed = Preferences.getSpeed(this)

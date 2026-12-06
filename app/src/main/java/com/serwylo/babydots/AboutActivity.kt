@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
 import mehdi.sakout.fancybuttons.FancyButton
 
 class AboutActivity : AppCompatActivity() {
@@ -15,7 +16,9 @@ class AboutActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_about)
 
-        setSupportActionBar(findViewById(R.id.toolbar))
+        val toolbar = findViewById<Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+        SystemBarInsets.applyToContent(this, toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         findViewById<FancyButton>(R.id.button_github).setOnClickListener {
